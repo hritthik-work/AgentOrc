@@ -1,3 +1,4 @@
+name: litellm
 services:
   postgres:
     image: postgres:16-alpine
@@ -9,10 +10,13 @@ services:
       - litellm-postgres-data:/var/lib/postgresql/data
 
   litellm:
+    cpus: 1.0
     image: docker.litellm.ai/berriai/litellm:latest
     command: ["--config", "/app/config.yaml"]
     environment:
       LITELLM_MASTER_KEY: ${LITELLM_API_KEY:?Set LITELLM_API_KEY in the project .env}
+      STORE_MODEL_IN_DB: "True"
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
       DATABASE_URL: postgresql://litellm:${LITELLM_DB_PASSWORD}@postgres:5432/litellm
     ports:
       - "127.0.0.1:4000:4000"

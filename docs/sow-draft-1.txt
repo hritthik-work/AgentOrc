@@ -1,0 +1,1088 @@
+You have a clear use case. I would position this project as an **Enterprise Agent Orchestration Platform**, rather than simply a master agent that calls other agents.
+
+The distinction is important because you are building a reusable enterprise capability that should be independent of the underlying agent providers, LLMs and user interfaces.
+
+Given that your demo is tomorrow, November 29, I would divide the project into two objectives:
+
+- **Immediate objective:** Demonstrate a working end-to-end orchestration flow, with intelligent agent selection, centralized registration, invocation through LiteLLM and observability through Langfuse.
+- **Long-term objective:** Build a scalable, governed, platform-independent orchestration layer that can discover, register and invoke heterogeneous enterprise agents, eventually exposing these capabilities through Microsoft Copilot Studio.
+
+You do not need to solve all four external agent integrations before starting the project. The core architecture should allow you to introduce them incrementally without redesigning the orchestrator.
+
+# **1. Proposed enterprise architecture**
+
+Presentation layer
+
+**Demo Web UI**
+
+Phase 1
+
+**Copilot Studio**
+
+Future phase
+
+**FastAPI — Orchestration API**
+
+UI-independent entry point · Authentication · Session management
+
+### **Enterprise Agent Orchestration Layer**
+
+Microsoft Agent Framework · Python
+
+**Execution Context**
+
+User request · Identity · Session · Permissions · Trace ID
+
+**Master Agent**
+
+Intent & routing
+
+**Agent Registry**
+
+Capabilities & metadata
+
+**Agent Invocation Service**
+
+Validation · Dispatch · Response normalization
+
+### **LiteLLM — Enterprise AI Gateway**
+
+LLM Proxy
+
+MCP Gateway
+
+Agent / Model Endpoints
+
+Authentication & Policies
+
+[Azure AI - Servicios de IA generativa y multimodal](https://images.openai.com/static-rsc-4/8ndA_KK5jCU4rKGS1U82TCM1MZtNxz5Gw08n1HpS-CXxpHNl84yHJXnUx_4U3a4_yy_pB-8jcNVrzTJwl9KWxf6Rpe4KH5PkrrHdTtda8bYBNxDNCFyZT48h51DNViMOrKNPMK5oDEY2k-aketviEcX2RtM6rngBJw3gkG5JDJE?purpose=inline)
+
+**Azure OpenAI**
+
+Reasoning model
+
+[Sinequa by ChapsVision | Legaltech Hub](https://images.openai.com/static-rsc-4/P7aeZddMH9eQF47lWUfuDP15wCs16gmfLmWEXaJ_nT8wcRH4A97aokiGqayU9KcfMKSZ9Q4t5sQs3-d-_wnfW703RL-H1NtqPbtqYy9y3PMMQMzlKUVDoL6KtjVxEUnBVp6ST5AbOxFLR-n4zUZi7jiNR7nljL3ZRJTu0DGQqq0?purpose=inline)
+
+**Sinequa**
+
+MCP
+
+[Open Source LibreChat Offers More Than Just Extra LLMs - The New Stack](https://images.openai.com/static-rsc-4/EPQ-0JkMR6aWe0TwMIvjL2xj3nQzzEMeDNrr6p5MUe_8S7t0YPy8J186UPtm9heubhLNv3QSRgnbeMVMIv1t0oOgNSQZBETfUY7Dunj4eF2kkktvKoxexXRm2J2wUZG3MO8tEtnQiVVtnEx9ObmF9VOk6-8UB5AxhkQJwFSZZtA?purpose=inline)
+
+**MAI / LibreChat**
+
+Agent API bridge
+
+[Dataiku launches Agent Hub to centralize AI agents and strengthen corporate governance - CHOSUNBIZ](https://images.openai.com/static-rsc-4/Savc_1Cwhb41Q5Y435nBwPuaAd_I3j3_wkR_cxpi8CWy4OrMdh0PDRQTx8PolqedxjRktEw91sHtu3JUH03qPM2i_C-3Kc5Nkv1ONYzQMJ-7BWDCh_22VpfRKek6qoi-390OV3qyUfka8W00U1VJTp5TeqMTqPXlsZbyedFgZtY?purpose=inline)
+
+**Dataiku**
+
+MCP / Agent API
+
+**Azure AI Foundry Agents**
+
+Existing agent invocation endpoint
+
+## **Langfuse**
+
+**Cross-layer observability**
+
+Orchestration traces · LLM generations · Routing decisions · Tool calls · Latency · Errors · Token consumption
+
+The most important architectural decision here is that **LiteLLM is your gateway, Microsoft Agent Framework is your orchestration engine, and Langfuse is your observability platform.**
+
+All three have separate responsibilities. You should avoid duplicating gateway functionality within the orchestration layer.
+
+# **2. External agent connectivity — research findings**
+
+There is some good news here. The current capabilities of LiteLLM, LibreChat and Microsoft Agent Framework address several of the technical blockers you were concerned about.
+
+LiteLLM now supports more than just LLM proxying. It also provides an MCP Gateway, an A2A Agent Gateway and agent discovery capabilities.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://docs.litellm.ai\&sz=32)
+
+liteLLM+1
+
+
+
+This means you should not need to implement a separate proprietary adapter for every external agent.
+
+| Platform        | Integration protocol  | LiteLLM registration | Complexity |
+| --------------- | --------------------- | -------------------- | ---------- |
+| Azure OpenAI    | OpenAI API            | Model                | Low        |
+| Sinequa         | MCP                   | MCP server           | Low–Medium |
+| MAI / LibreChat | OpenAI-compatible API | Model alias          | Low–Medium |
+| Dataiku         | MCP                   | MCP server           | Medium     |
+| Azure Foundry   | Responses API / A2A   | Model or agent       | Medium     |
+
+## **2.1. Sinequa — MCP integration**
+
+Microsoft Agent Framework
+
+MCP client
+
+LiteLLM MCP Gateway
+
+MCP protocol
+
+**Sinequa MCP Server**
+
+Enterprise search · Exposed agents and tools
+
+Your understanding is correct. Sinequa provides an MCP server intended to expose enterprise knowledge and search capabilities to external AI applications.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://www.sinequa.com\&sz=32)
+
+Connect Any LLM to Enterprise Data
+
+
+
+The proposed implementation is to register the Sinequa MCP server in LiteLLM, discover its available tools through the gateway and invoke the appropriate tool using the MCP protocol.
+
+The orchestrator should not need to know Sinequa's internal implementation.
+
+**What you need from the Sinequa team:**
+
+- MCP server URL and supported transport.
+- Authentication mechanism.
+- List of exposed tools and their schemas.
+- Whether the existing Sinequa agents are exposed as individual callable tools.
+- Whether end-user identity can be propagated for document-level access control.
+
+Documentation: [Sinequa MCP Server](https://www.sinequa.com/product/sinequa-mcp/?utm_source=chatgpt.com) · [LiteLLM MCP Gateway](https://docs.litellm.ai/docs/mcp?utm_source=chatgpt.com)
+
+## **2.2. MAI / LibreChat — agent as a model**
+
+This is probably the most useful discovery for your immediate implementation.
+
+LibreChat now has an official **OpenAI-compatible Agents API**, currently documented as beta. It supports calling existing LibreChat agents programmatically.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://www.librechat.ai\&sz=32)
+
+LibreChat+1
+
+
+
+The endpoint is:
+
+```
+POST /api/agents/v1/chat/completions
+```
+
+The agent ID is supplied as the model name.
+
+```
+{
+  "model": "<librechat-agent-id>",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Explain our organization's leave policy."
+    }
+  ],
+  "stream": false
+}
+```
+
+This means your original idea of treating a LibreChat agent as a model endpoint is valid, provided your organization's deployed version supports this API.
+
+Master Agent
+
+LiteLLM
+
+Model alias: mai-hr-agent
+
+OpenAI-compatible API
+
+LibreChat Agents API
+
+Resolves agent ID
+
+HR Agent
+
+IT Agent
+
+Finance Agent
+
+An illustrative LiteLLM configuration would look like this:
+
+```
+model_list:
+  - model_name: mai-hr-agent
+    litellm_params:
+      model: openai/agent_your_agent_id
+      api_base: https://mai.internal/api/agents/v1
+      api_key: os.environ/MAI_API_KEY
+```
+
+You would subsequently invoke `mai-hr-agent` through LiteLLM just like any other chat completion model.
+
+There is no need to build an A2A wrapper for LibreChat if this integration works.
+
+**Blocker:** LibreChat's remote agent API requires appropriate permissions and remote access configuration. You must confirm whether MAI is running a version that supports it. The configuration above is illustrative and has not been tested against your internal deployment.
+
+Documentation: [LibreChat Agents API](https://www.librechat.ai/docs/features/agents_api?utm_source=chatgpt.com)
+
+## **2.3. Dataiku — MCP integration**
+
+Your assumption here is also correct.
+
+Dataiku DSS 15 supports exposing its existing agents and tools through a native MCP server. External applications can invoke them without recreating their internal workflows.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://doc.dataiku.com\&sz=32)
+
+Dataiku DSS 15 documentation+1
+
+
+
+The architecture should therefore be:
+
+`Orchestrator → LiteLLM MCP Gateway → Dataiku MCP Server → Dataiku Agent`
+
+You can reuse the same generic MCP invocation service that you implement for Sinequa.
+
+For tomorrow, I would keep Dataiku as a registered but disabled integration until its installed version, MCP endpoint and authentication details are confirmed.
+
+Documentation: [Dataiku Native MCP Server](https://developer.dataiku.com/latest/tutorials/genai/agents-and-tools/mcp/native-mcp/index.html?utm_source=chatgpt.com)
+
+## **2.4. Microsoft Foundry — invoking an existing agent**
+
+You are not restricted to deploying new agents to Foundry.
+
+Microsoft Agent Framework now has a `FoundryAgent` integration that can connect to an existing server-managed Foundry agent using its project endpoint, name and version.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://learn.microsoft.com\&sz=32)
+
+Microsoft Learn+1
+
+
+
+However, because of your organization's LiteLLM-first requirement, I would not use that direct integration as the primary production path.
+
+Current LiteLLM documentation also describes invoking existing Foundry agents through the Responses API or through A2A when an A2A endpoint is available.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://litellm.docs.miniasp.com\&sz=32)
+
+liteLLM+1
+
+
+
+| Approach                                              | Recommendation                                         |
+| ----------------------------------------------------- | ------------------------------------------------------ |
+| Agent Framework → Foundry directly                    | Useful for isolated testing, not the main architecture |
+| Agent Framework → LiteLLM → Foundry Responses API     | Preferred starting point                               |
+| Agent Framework → LiteLLM A2A Gateway → Foundry Agent | Suitable when a compatible endpoint is available       |
+| Custom Foundry bridge                                 | Fallback if native gateway integration is unavailable  |
+
+The exact integration depends on whether your organization uses the newer Foundry Agent Service, a hosted agent or the older agent API.
+
+Documentation: [Microsoft Agent Framework — Foundry integration](https://learn.microsoft.com/en-us/agent-framework/integrations/by-component/agent-services/foundry?utm_source=chatgpt.com) · [LiteLLM Agent Gateway](https://docs.litellm.ai/docs/a2a?utm_source=chatgpt.com)
+
+# **3. Central Agent Registry — the most important design component**
+
+You mentioned maintaining a central agent registry within the orchestrator. I agree with this approach, with one modification:
+
+**LiteLLM should maintain the technical registry, while your orchestrator should maintain the semantic registry.**
+
+These are two different responsibilities.
+
+**LiteLLM Registry**
+
+How to reach an agent
+
+Endpoint URLs
+
+Authentication credentials
+
+Model aliases
+
+MCP server configurations
+
+A2A endpoints
+
+Gateway access permissions
+
+**Orchestrator Registry**
+
+Why and when to call an agent
+
+Agent name and ID
+
+Business capabilities
+
+Domain and expertise
+
+Supported intents
+
+Input and output schemas
+
+Routing restrictions
+
+You don't want the orchestrator to maintain copies of all the external endpoints, API keys and connection configurations. That defeats the purpose of the gateway.
+
+Instead, the orchestration registry should reference resources already registered in LiteLLM.
+
+## **3.1. Registry structure**
+
+For your MVP, use a simple YAML file. Do not introduce a database yet.
+
+`config/agents.yaml`
+
+```
+agents:
+
+  - id: sinequa-enterprise-search
+    name: Enterprise Knowledge Agent
+    provider: sinequa
+    protocol: mcp
+    enabled: true
+
+    description: >
+      Searches internal organizational documents,
+      policies and enterprise knowledge.
+
+    capabilities:
+      - enterprise_search
+      - document_retrieval
+      - knowledge_discovery
+
+    gateway:
+      server: sinequa
+      tool: "<actual-discovered-tool-name>"
+
+  - id: mai-hr-agent
+    name: HR Assistant
+    provider: librechat
+    protocol: chat_completions
+    enabled: true
+
+    description: >
+      Answers questions about HR policies,
+      employee benefits and leave management.
+
+    capabilities:
+      - hr_policy
+      - employee_benefits
+      - leave_management
+
+    gateway:
+      model: mai-hr-agent
+
+  - id: dataiku-analytics
+    name: Data Analytics Agent
+    provider: dataiku
+    protocol: mcp
+    enabled: false
+
+    description: >
+      Performs enterprise data analysis.
+
+    gateway:
+      server: dataiku
+
+  - id: foundry-specialist
+    name: Foundry Specialist Agent
+    provider: azure_foundry
+    protocol: responses
+    enabled: false
+
+    description: >
+      Handles specialized business tasks.
+
+    gateway:
+      model: foundry-specialist
+```
+
+These are illustrative agent names and capabilities. You would replace them with the actual agents available in your organization.
+
+Once you move beyond the MVP, you can introduce automatic discovery and synchronization from the LiteLLM gateway. Current LiteLLM agent discovery capabilities may also reduce the amount of custom registry functionality you need to maintain.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://docs.litellm.ai\&sz=32)
+
+liteLLM
+
+
+
+# **4. How the orchestration should work**
+
+I would recommend a hybrid approach: **LLM-based decision-making with deterministic execution.**
+
+Do not give the master agent unlimited freedom to call arbitrary endpoints. Allow it to choose from approved agents, then have your Python execution service validate and perform the invocation.
+
+1. **Receive request**
+
+   User: "How many annual leaves can I carry forward?"
+2. **Initialize execution context**
+
+   Generate request ID, load session and establish user permissions.
+3. **Load eligible agents**
+
+   Retrieve enabled, authorized agents from the central registry.
+4. **Intent classification and routing**
+
+   Microsoft Agent Framework uses the Azure OpenAI model through LiteLLM to select the appropriate agent.
+
+   Intent
+
+   HR policy
+
+   Selected agent
+
+   MAI HR Agent
+
+   Protocol
+
+   Chat completions
+5. **Validate routing decision**
+
+   Ensure the selected agent exists and the user has permission to invoke it.
+6. **Invoke through LiteLLM**
+
+   Use the generic chat-completions dispatcher or MCP dispatcher.
+7. **Normalize response**
+
+   Preserve the answer, source citations, status and execution metadata.
+8. **Return response and telemetry**
+
+   Display the result in the demo UI and record the execution in Langfuse.
+
+## **4.1. Structured routing decisions**
+
+Instead of allowing the master agent to respond with free-form text such as "I think the HR agent is suitable," enforce a structured response.
+
+```
+{
+  "intent": "hr_policy",
+  "action": "invoke_agent",
+  "agent_id": "mai-hr-agent",
+  "reason": "The request concerns employee leave policy."
+}
+```
+
+Microsoft Agent Framework supports structured outputs using Pydantic models. This is particularly useful for your routing use case.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://learn.microsoft.com\&sz=32)
+
+Microsoft Learn
+
+
+
+Your execution service can then act on the routing decision without attempting to parse natural-language responses.
+
+## **4.2. Execution context**
+
+Your original thought process around the execution context is useful. However, keep the execution context and the agent registry separate.
+
+A request-specific execution context could contain:
+
+| Property               | Purpose                        |
+| ---------------------- | ------------------------------ |
+| `execution_id`         | Unique execution identifier    |
+| `session_id`           | Conversation continuity        |
+| `user_id`              | Authenticated user identity    |
+| `user_query`           | Original user request          |
+| `allowed_agents`       | Agents permitted for this user |
+| `selected_agent`       | Current routing decision       |
+| `conversation_history` | Relevant previous messages     |
+| `trace_id`             | Langfuse trace correlation     |
+| `execution_status`     | Current execution state        |
+| `agent_results`        | Responses from invoked agents  |
+
+The registry persists across requests. The execution context is created for each request.
+
+Also, avoid sending the entire registry to the LLM on every request once the organization has hundreds of agents. At that scale, introduce capability-based retrieval to shortlist eligible agents before classification.
+
+# **5. Do you still need adapters?**
+
+Yes, but not the way you originally imagined.
+
+You do not need four provider-specific adapters. You need a small number of **protocol-specific invocation handlers**.
+
+**Agent Invocation Service**
+
+invoke(agent_id, execution_context)
+
+**MCP Handler**
+
+Sinequa · Dataiku
+
+**Chat Handler**
+
+MAI / LibreChat
+
+**Responses Handler**
+
+Microsoft Foundry
+
+**A2A Handler**
+
+Future enterprise agents
+
+**LiteLLM Gateway**
+
+All outbound agent invocations
+
+For tomorrow, implement only the MCP and chat-completions handlers.
+
+Later, if another team introduces a new MCP-compatible agent, you should simply register it in LiteLLM, add its business capabilities to the orchestration registry and start using it.
+
+That is the extensibility you should aim for.
+
+# **6. Telemetry and observability with Langfuse**
+
+This is another area where you do not need to reinvent anything.
+
+Both Microsoft Agent Framework and LiteLLM support OpenTelemetry-based instrumentation, and Langfuse has documented integrations for them.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://langfuse.com\&sz=32)
+
+Langfuse+2
+
+
+
+The objective should be to correlate the orchestration and gateway spans within a single distributed trace.
+
+**Illustrative Langfuse execution trace**
+
+Success
+
+Request: Find the annual leave carry-forward policy
+
+orchestration.execute
+
+2840 ms
+
+registry.get_eligible_agents
+
+35 ms
+
+master_agent.route
+
+810 ms
+
+litellm.azure_openai
+
+710 ms
+
+routing.validate
+
+15 ms
+
+external_agent.invoke
+
+1880 ms
+
+litellm.mai_hr_agent
+
+1780 ms
+
+response.normalize
+
+100 ms
+
+0 ms1,420 ms2,840 ms
+
+Example visualization with simulated timings, not actual measured execution.
+
+### **Responsibilities**
+
+| Component          | Telemetry                                              |
+| ------------------ | ------------------------------------------------------ |
+| Orchestrator       | Request, session, execution status                     |
+| Master agent       | Intent and routing decisions                           |
+| Registry           | Eligible agents and selected agent                     |
+| Invocation service | Protocol, latency, failure details                     |
+| LiteLLM            | Gateway calls, model usage, available cost information |
+| Langfuse           | Traces, evaluations and debugging                      |
+
+Configure distributed trace propagation using OpenTelemetry and W3C trace context where supported.
+
+One important limitation: registering an external agent in LiteLLM does not automatically give you visibility into everything happening inside that external agent. Internal LibreChat, Dataiku or Foundry execution spans require instrumentation on their respective systems.
+
+Also, disable sensitive prompt and response capture by default in production, especially because you are dealing with confidential organizational data.
+
+Documentation:
+
+[Langfuse — Microsoft Agent Framework](https://langfuse.com/integrations/frameworks/microsoft-agent-framework?utm_source=chatgpt.com) · [LiteLLM OpenTelemetry integration](https://docs.litellm.ai/docs/observability/opentelemetry_v2?utm_source=chatgpt.com)
+
+# **7. Recommended technology stack**
+
+| Component            | Technology                                   |
+| -------------------- | -------------------------------------------- |
+| Programming language | Python 3.13                                  |
+| Agent framework      | Microsoft Agent Framework                    |
+| Backend API          | FastAPI                                      |
+| AI gateway           | Existing organizational LiteLLM              |
+| Reasoning model      | Existing Azure OpenAI deployment via LiteLLM |
+| Observability        | Langfuse + OpenTelemetry                     |
+| Data validation      | Pydantic                                     |
+| Agent registry       | YAML initially, PostgreSQL later             |
+| MCP connectivity     | Python MCP SDK                               |
+| HTTP connectivity    | HTTPX / OpenAI SDK                           |
+| Demo frontend        | HTML, JavaScript, Tailwind CSS               |
+| Future frontend      | Microsoft Copilot Studio                     |
+| Package management   | uv                                           |
+| Deployment           | Docker                                       |
+
+Although Python 3.15 is now available, I recommend Python 3.13 for tomorrow's demo to minimize dependency compatibility issues. The latest Microsoft Agent Framework release I found is 1.26.0, published November 12, 2026.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://www.python.org\&sz=32)
+
+Python.org+1
+
+
+
+I would also recommend using the existing LiteLLM and Langfuse infrastructure rather than deploying separate instances, assuming you have the required access.
+
+# **8. Project folder structure**
+
+Keep the initial project modular, but don't overengineer it with multiple microservices.
+
+&#x20;**enterprise-agent-orchestrator/**
+
+app/
+
+main.py
+
+FastAPI entry point
+
+settings.py
+
+Environment configuration
+
+core/
+
+orchestrator.py
+
+Execution lifecycle
+
+router.py
+
+MAF master agent
+
+context.py
+
+Execution context
+
+registry.py
+
+Agent discovery
+
+invocation/
+
+dispatcher.py
+
+Protocol dispatch
+
+mcp_handler.py
+
+MCP gateway calls
+
+chat_handler.py
+
+Chat completion calls
+
+responses_handler.py
+
+Future Foundry calls
+
+schemas/
+
+agent.py
+
+request.py
+
+response.py
+
+telemetry/
+
+tracing.py
+
+Langfuse / OTel
+
+api/
+
+routes.py
+
+config/
+
+agents.yaml
+
+frontend/
+
+index.html
+
+app.js
+
+tests/
+
+.env.example
+
+pyproject.toml
+
+Dockerfile
+
+README.md
+
+Notice that there is no `sinequa_adapter.py`, `librechat_adapter.py` or `dataiku_adapter.py`.
+
+The orchestrator is intentionally provider-agnostic.
+
+# **9. What tomorrow's demo should look like**
+
+I would build a simple chat interface with an execution inspector on the right. The execution inspector is important because otherwise, to management, your project will look like just another chatbot.
+
+Here is an interactive mockup of what I envision.
+
+## **Agent Orchestrator**
+
+Enterprise Intelligence Platform
+
+Demo preview
+
+Sinequa
+
+Enabled
+
+MAI
+
+Enabled
+
+Dataiku
+
+Planned
+
+Foundry
+
+Planned
+
+Try an example request
+
+Find our organization's travel reimbursement policy.
+
+How many annual leaves can I carry forward?
+
+Analyze last quarter's revenue performance.
+
+Run a specialized engineering analysis.
+
+#### **Conversation**
+
+Find our organization's travel reimbursement policy.
+
+Sinequa Enterprise Search
+
+The enterprise search agent would retrieve relevant travel reimbursement documents, summarize the applicable policy and return source references.
+
+Response metadata
+
+Provider: Sinequa Enterprise Search
+
+Gateway: LiteLLM
+
+Mode: Simulated
+
+&#x20;**Execution inspector**
+
+Detected intent
+
+Enterprise knowledge retrieval
+
+Target agent
+
+Sinequa Enterprise Search
+
+Invocation protocol
+
+MCP
+
+Execution context initialized
+
+Eligible agents retrieved
+
+Intent classified
+
+Sinequa selected
+
+LiteLLM MCP invocation
+
+Response normalized
+
+Langfuse trace preview
+
+This is a simulated interface, not a connected application. The actual demo should populate the execution inspector using backend execution events rather than fabricated information.
+
+# **10. Overview Scope of Work (SOW)**
+
+Here is a formal, shareable scope-of-work draft for your project.
+
+# Enterprise Agent Orchestration Platform
+
+**High-Level Scope of Work | Version 0.1**
+
+## 1. Background
+
+The organization operates multiple AI agent platforms and enterprise intelligence solutions, including Sinequa, MAI (LibreChat), Dataiku and Microsoft Azure AI Foundry. These platforms provide specialized capabilities but operate through heterogeneous interfaces and communication protocols.
+
+A centralized orchestration platform is proposed to provide a unified mechanism for discovering, selecting and invoking enterprise AI agents through the organization's existing AI gateway.
+
+## 2. Objective
+
+Design and implement an extensible, platform-independent enterprise agent orchestration layer that intelligently routes user requests to appropriate external agents while ensuring centralized connectivity, governance and observability.
+
+The solution will leverage Microsoft Agent Framework for orchestration, LiteLLM for centralized AI gateway capabilities and Langfuse for observability.
+
+## 3. Functional Scope
+
+- Centralized semantic registry of enterprise agents and their capabilities.
+- Intent classification and intelligent agent selection.
+- Request-specific execution context and session management.
+- Protocol-independent agent invocation through LiteLLM.
+- Integration with MCP-compatible and OpenAI-compatible agent endpoints.
+- Standardized response handling and error management.
+- Execution tracing, monitoring and observability through Langfuse.
+- REST-based API for consumption by multiple frontend applications.
+- Lightweight web interface for demonstration and validation.
+
+## 4. External Agent Integrations
+
+| Platform         | Proposed Integration                          |
+| ---------------- | --------------------------------------------- |
+| Sinequa          | MCP through LiteLLM MCP Gateway               |
+| MAI / LibreChat  | OpenAI-compatible Agents API through LiteLLM  |
+| Dataiku          | Native MCP server or supported agent endpoint |
+| Azure AI Foundry | Responses API or A2A through LiteLLM          |
+
+Integration approaches are subject to validation against deployed platform versions, authentication mechanisms and gateway capabilities.
+
+## 5. Technical Architecture
+
+The platform will consist of the following logical components:
+
+- Presentation layer
+- Orchestration API
+- Master routing agent
+- Central semantic agent registry
+- Execution context manager
+- Protocol-based invocation service
+- Enterprise AI gateway
+- Central observability layer
+
+The architecture will maintain separation between orchestration logic, gateway connectivity and presentation interfaces.
+
+## 6. Implementation Phases
+
+**Phase 1 — Proof of Concept**
+
+Implement the core orchestration engine, static agent registry, intelligent routing, MCP and chat-completion invocation handlers, basic web interface and Langfuse tracing. Validate at least one live external agent integration.
+
+**Phase 2 — Integration Expansion**
+
+Complete Dataiku and Azure AI Foundry integrations. Introduce dynamic agent discovery, registry synchronization, authentication and enhanced error handling.
+
+**Phase 3 — Enterprise Readiness**
+
+Implement role-based access controls, identity propagation, persistent sessions, multi-agent workflows, operational monitoring, evaluation and security hardening.
+
+**Phase 4 — Enterprise User Experience**
+
+Expose orchestration capabilities through Microsoft Copilot Studio and other approved enterprise interfaces.
+
+## 7. Proof-of-Concept Acceptance Criteria
+
+- User requests can be submitted through a web interface or REST API.
+- The orchestration engine selects an appropriate registered agent based on intent and capabilities.
+- Live external agent calls are routed through LiteLLM.
+- Agent responses and execution metadata are returned to the user.
+- Execution traces are available in Langfuse.
+- Additional agents can be registered without modifying core orchestration logic when their protocol is already supported.
+- Unavailable or simulated integrations are clearly identified.
+
+## 8. Dependencies and Assumptions
+
+- Access to the organization's existing LiteLLM and Langfuse deployments.
+- Availability of supported Azure OpenAI reasoning models.
+- External agent endpoints, identifiers and authorized credentials.
+- Compatible versions of LibreChat, Dataiku and Microsoft Foundry.
+- Required gateway permissions for MCP and agent registration.
+- Network connectivity between gateway and external platforms.
+
+## 9. Out of Scope for Initial Proof of Concept
+
+- Enterprise-wide automatic agent discovery.
+- Complex autonomous multi-agent collaboration.
+- Production-grade identity federation.
+- Fine-tuning of language models.
+- Vector database and custom RAG implementation.
+- High-availability infrastructure.
+- Full Copilot Studio deployment.
+
+## 10. Expected Outcome
+
+A reusable orchestration foundation enabling centralized access to heterogeneous enterprise AI agents, reducing point-to-point integration complexity and providing a unified, observable interface for enterprise AI capabilities.
+
+# **11. Your implementation plan for tonight**
+
+You have spent two weeks researching this. At this point, the priority should be establishing a working vertical slice, not further architecture expansion.
+
+Follow this sequence.
+
+### **MVP implementation checklist**
+
+0 of 10 completed
+
+Validate existing LiteLLM connectivity
+
+Send a simple chat completion request using your existing Azure OpenAI model alias.
+
+Initialize the Python project
+
+Python, uv, Microsoft Agent Framework, FastAPI and Pydantic.
+
+Create the YAML agent registry
+
+Register two candidate agents with descriptions and gateway references.
+
+Implement the master routing agent
+
+Use Microsoft Agent Framework with structured routing decisions.
+
+Implement the chat invocation handler
+
+Test LibreChat through LiteLLM if its remote API is available.
+
+Implement the MCP invocation handler
+
+Discover and call a Sinequa tool through LiteLLM.
+
+Configure Langfuse
+
+Record routing and invocation spans and verify trace correlation.
+
+Build the basic demo interface
+
+Chat panel, selected agent, execution steps and trace ID.
+
+Test failure scenarios
+
+Unknown intent, disabled agent and unavailable external endpoint.
+
+Prepare demonstration queries
+
+Show successful routing and at least one real external agent response.
+
+## **What not to build tonight**
+
+- Vector database for agent discovery.
+- Multiple microservices.
+- Custom RAG pipelines.
+- Complex multi-agent planning.
+- Authentication portal.
+- Agent administration dashboard.
+- Copilot Studio integration.
+- Custom A2A server.
+
+None of these is necessary to prove the core concept.
+
+# **12. Initial project development prompt for Codex**
+
+Since you need to start building immediately, you can use the following prompt in a new Codex project.
+
+Act as a senior enterprise AI architect and Python engineer.
+
+Build an MVP of an Enterprise Agent Orchestration Platform using Microsoft Agent Framework, Python 3.13, FastAPI, LiteLLM and Langfuse.
+
+## Architectural requirements
+
+1. Microsoft Agent Framework must be the core agent orchestration framework.
+2. All external LLM and agent invocations must pass through the existing organizational LiteLLM gateway.
+3. Langfuse must be used for centralized observability with OpenTelemetry.
+4. The orchestration engine must be independent of the presentation layer and external agent providers.
+5. Keep the implementation simple, modular and suitable for an immediate proof-of-concept demonstration.
+
+## Core components
+
+- YAML-based semantic agent registry.
+- Request-specific execution context.
+- Master routing agent using the Azure OpenAI model exposed through LiteLLM.
+- Pydantic-based structured routing decisions.
+- Deterministic routing validation and execution.
+- Generic protocol-based invocation handlers.
+- Standardized agent response schema.
+- FastAPI REST endpoints.
+- Langfuse distributed tracing.
+- Basic chat frontend using vanilla JavaScript and Tailwind CSS.
+
+## External integrations
+
+Sinequa: Implement MCP tool discovery and invocation through the LiteLLM MCP Gateway.
+
+MAI / LibreChat: Invoke existing LibreChat agents registered as OpenAI-compatible model aliases within LiteLLM.
+
+Dataiku: Include a disabled registry entry for future MCP integration.
+
+Azure AI Foundry: Include a disabled registry entry for future Responses API or A2A integration.
+
+Do not create unnecessary provider-specific adapters. Implement reusable protocol handlers for MCP and chat completions.
+
+## Demo interface
+
+Create a clean enterprise chat interface with:
+
+- Chat conversation panel.
+- Registered agent status indicators.
+- Detected intent.
+- Selected external agent.
+- Invocation protocol.
+- Execution timeline.
+- Execution duration.
+- Langfuse trace identifier.
+- Clear error and unavailable-agent states.
+
+## Configuration
+
+Provide an .env.example containing placeholders for the LiteLLM base URL, API key, routing model alias, Langfuse credentials and required gateway configuration.
+
+Never hardcode credentials.
+
+## Development approach
+
+First verify the latest compatible Microsoft Agent Framework APIs and official documentation. Do not rely on deprecated Semantic Kernel, AutoGen or older Agent Framework examples.
+
+Create the smallest working end-to-end implementation first. Test actual gateway connectivity before implementing additional integrations.
+
+Support an explicitly labeled mock mode when external credentials or agent endpoints are unavailable. Never represent simulated execution as a successful live integration.
+
+Include unit tests for routing validation and registry loading, a README with setup instructions, and a simple smoke-test command.
+
+Do not introduce databases, vector stores, microservices or complex autonomous workflows in the initial version.
+
+The final deliverable must be a runnable proof of concept demonstrating intelligent enterprise agent selection and invocation through LiteLLM, with execution visibility through Langfuse.
+
+Proceed incrementally, validating each component before introducing the next one.
+
+# **13. Final architectural decisions**
+
+These are the decisions I would freeze before starting development.
+
+| Decision                        | Selected approach                                    |
+| ------------------------------- | ---------------------------------------------------- |
+| Central orchestration framework | Microsoft Agent Framework                            |
+| Routing strategy                | LLM selection + deterministic execution              |
+| Gateway                         | LiteLLM exclusively                                  |
+| Registry                        | Semantic YAML registry referencing gateway resources |
+| External connectivity           | Protocol-based handlers                              |
+| Observability                   | Langfuse + OpenTelemetry                             |
+| Architecture                    | Modular monolith initially                           |
+| Initial orchestration pattern   | Single-agent intelligent routing                     |
+| Future orchestration pattern    | Sequential and parallel multi-agent execution        |
+| Frontend                        | Replaceable, API-driven                              |
+| Deployment                      | Containerized application                            |
+
+**Outstanding blockers:** I have verified the publicly documented platform capabilities, but not your organization's deployed versions, credentials, network access, LiteLLM licensing or enabled features. The LibreChat remote Agents API, Sinequa tool discovery, Foundry gateway integration and distributed trace propagation must be validated against your actual environment.
+
+My recommendation is to start with Sinequa and MAI, but prioritize whichever endpoint you can successfully invoke first. Even if only one live integration is available tomorrow, you can demonstrate the architecture with a second explicitly simulated integration.
+
+The real value of your project is not connecting four agents. It is creating a platform where connecting the fifth, tenth or hundredth agent does not require rewriting the orchestration engine.
+
+Build that foundation first.

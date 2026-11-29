@@ -1,0 +1,7 @@
+{
+  "id": "mcp_server_1",
+  "name": "Sinequa",
+  "enabled": true,
+  "alias": "sinequa",
+  "registration": "existing"
+}

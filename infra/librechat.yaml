@@ -1,0 +1,12 @@
+version: 1.2.1
+endpoints:
+  custom:
+    - name: AgentOrc LiteLLM
+      apiKey: '${AGENTORC_LITELLM_KEY}'
+      baseURL: http://litellm:4000/v1
+      models:
+        default: [local-chat, phi4-mini]
+        fetch: true
+      titleConvo: true
+      titleModel: local-chat
+      modelDisplayLabel: AgentOrc

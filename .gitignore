@@ -12,4 +12,18 @@ chainlit.md
 *.sqlite3
 *.db
 
-/litellm/local-setup.txt
+/infra/litellm/local-setup.txt
+
+/.agentorc/
+/db/*
+!/db/.gitkeep
+
+/infra/librechat/.env
+/infra/librechat/data-node/
+/infra/librechat/meili_data_*/
+/infra/librechat/images/
+/infra/librechat/uploads/
+/infra/librechat/logs/
+/infra/librechat/.git/
+/infra/langfuse/.env
+/infra/langfuse/*_data/

@@ -1,0 +1,7 @@
+{
+  "id": "local-chat",
+  "name": "Local Ollama chat via LiteLLM",
+  "enabled": true,
+  "registration": "existing",
+  "alias": "local-chat"
+}

@@ -1,0 +1,7 @@
+{
+  "id": "mai-hr-model",
+  "name": "MAI HR Agent",
+  "enabled": true,
+  "alias": "mai-hr-agent",
+  "registration": "existing"
+}

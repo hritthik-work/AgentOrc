@@ -1,0 +1,51 @@
+agents:
+- id: local-assistant
+  name: Local Assistant
+  protocol: chat_completions
+  enabled: true
+  description: General questions, conversation, and local model connectivity checks.
+  capabilities: [general, conversation]
+  connection: local-chat
+  mock_reply: Local assistant fixture reply.
+- id: mai-hr-agent
+  name: HR Assistant
+  protocol: chat_completions
+  enabled: false
+  description: Answers questions about HR policy, employee benefits, and leave.
+  capabilities:
+  - hr
+  - leave
+  - benefits
+  connection: mai-hr-model
+  mock_reply: The sample policy allows five days of annual leave to carry forward.
+    This is fictional policy.
+  mock_sources: []
+- id: sinequa-enterprise-search
+  name: Enterprise Knowledge Agent
+  protocol: mcp
+  enabled: false
+  description: Searches internal documents and enterprise knowledge.
+  capabilities:
+  - search
+  - knowledge
+  - document
+  connection: mcp_server_1
+  tool: search
+  mock_reply: The sample onboarding guide describes how to request access to internal
+    tools.
+  mock_sources:
+  - https://example.org/onboarding
+- id: dataiku-analytics
+  name: Dataiku Analytics
+  protocol: mcp
+  enabled: false
+  description: Performs enterprise data analysis.
+  capabilities: []
+  mock_sources: []
+- id: foundry-specialist
+  name: Azure Foundry Specialist
+  protocol: responses
+  enabled: false
+  description: Handles specialist requests.
+  capabilities: []
+  mock_sources: []

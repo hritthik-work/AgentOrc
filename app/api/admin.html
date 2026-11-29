@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentOrc administration</title>
+<style>
+  :root { color-scheme: light dark; font: 16px system-ui; }
+  body { max-width: 70rem; margin: 2rem auto; padding: 0 1rem; }
+  main { display: grid; grid-template-columns: minmax(13rem, 1fr) minmax(0, 2fr); gap: 2rem; }
+  @media (max-width: 690px) { main { grid-template-columns: 1fr; } }
+  label { display: block; margin: 0.85rem 0; }
+  input:not([type=checkbox]), select, textarea { display: block; width: 100%; padding: .45rem; box-sizing: border-box; font: inherit; }
+  button { padding: .4rem .7rem; margin: .2rem; cursor: pointer; font: inherit; }
+  ul { list-style: none; padding: 0; }
+  small { margin-left: .4rem; }
+  #notice { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.5em; }
+  .actions { display: flex; flex-wrap: wrap; gap: .2rem; }
+</style>
+</head>
+<body>
+<header><h1>AgentOrc administration</h1><p><a href="/chat/">Open chat</a> · <span id="mode"></span></p></header>
+<main>
+  <section aria-label="Configuration records">
+    <label>Collection
+      <select id="collection">
+        <option value="agents">Agents</option><option value="models">Models</option>
+        <option value="mcp_servers">MCP servers</option><option value="rest_servers">REST servers</option>
+      </select>
+    </label>
+    <button id="new">New record</button>
+    <ul id="records"></ul>
+  </section>
+  <section aria-label="Record editor">
+    <h2 id="editor-title">Record</h2>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <form id="editor">
+      <div id="fields"></div>
+      <div class="actions">
+        <button id="save">Save</button>
+        <button id="sync" type="button">Sync with LiteLLM</button>
+        <button id="deregister" type="button">Deregister from LiteLLM</button>
+        <button id="remove" type="button">Remove record</button>
+      </div>
+    </form>
+  </section>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const endpoint = '/api/admin/config';
+const collection = byId('collection');
+const fields = byId('fields');
+const notice = byId('notice');
+let config;
+let selected;
+let busy = false;
+const names = {
+  id: 'Record ID', credential_env: 'Credential environment variable',
+  upstream_model: 'Upstream model or LibreChat agent ID', mock_sources: 'Mock source URLs',
+  mock_reply: 'Mock reply', url: 'Upstream URL', alias: 'LiteLLM alias',
+};
+
+async function request(url, options) {
+  const response = await fetch(url, options);
+  if (response.status === 204) return;
+  const body = await response.json();
+  if (!response.ok) {
+    const detail = body.detail;
+    throw new Error(Array.isArray(detail) ? detail.map(error => error.msg).join('\n') : detail || 'Request failed');
+  }
+  return body;
+}
+
+async function refresh() {
+  config = await request(endpoint);
+  byId('mode').textContent = config.mode === 'mock' ? 'Mock mode' : 'Live mode';
+}
+
+function render(id) {
+  const items = config.collections[collection.value];
+  selected = items.find(item => item.record.id === id);
+  notice.textContent = selected?.sync ? 'Gateway state: ' + selected.sync.state : '';
+  byId('editor-title').textContent = selected ? 'Edit record' : 'New record';
+  byId('records').replaceChildren(...items.map(item => {
+    const row = document.createElement('li');
+    const button = document.createElement('button');
+    button.textContent = item.record.name;
+    button.setAttribute('aria-pressed', item === selected);
+    button.onclick = () => { if (!busy) render(item.record.id); };
+    const status = document.createElement('small');
+    status.textContent = item.record.enabled ? 'Enabled' : 'Inactive';
+    row.append(button, status);
+    return row;
+  }));
+  const schema = config.schemas[collection.value];
+  fields.replaceChildren(...Object.entries(schema.properties).map(([key, field]) => {
+    const label = document.createElement('label');
+    label.append(names[key] || field.title);
+    const spec = field.anyOf?.find(item => item.type !== 'null') ?? field;
+    const value = selected?.record[key] ?? field.default;
+    let input;
+    if (spec.enum) {
+      input = document.createElement('select');
+      if (value === undefined) input.append(new Option('Select an option', ''));
+      for (const option of spec.enum) input.append(new Option(option, option));
+      input.value = value ?? '';
+    } else {
+      input = document.createElement(spec.type === 'array' || key === 'description' || key === 'mock_reply'
+        ? 'textarea' : 'input');
+      if (spec.type === 'boolean') {
+        input.type = 'checkbox';
+        input.checked = value === true;
+        if (spec.const === false) input.disabled = true;
+      } else {
+        input.value = Array.isArray(value) ? value.join('\n') : value ?? '';
+        if (spec.type === 'array') input.placeholder = 'One entry per line';
+        if (spec.pattern) input.pattern = spec.pattern;
+      }
+    }
+    input.name = key;
+    input.dataset.type = spec.type;
+    if (schema.required.includes(key)) input.required = true;
+    if (key === 'id' && selected) input.readOnly = true;
+    label.append(input);
+    return label;
+  }));
+  byId('remove').hidden = !selected;
+  const managed = selected?.record.registration === 'managed' && config.mode === 'live';
+  byId('sync').hidden = !managed;
+  byId('deregister').hidden = !managed || !selected?.sync?.resource_id;
+}
+
+function jsonOptions(method, body) {
+  return {method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
+}
+
+async function mutate(action, id) {
+  if (busy) return;
+  busy = true;
+  byId('editor').inert = true;
+  try {
+    await action();
+    await refresh();
+    render(id);
+    notice.textContent = notice.textContent ? 'Saved. ' + notice.textContent : 'Saved.';
+  } catch (error) {
+    try { await refresh(); } catch {}
+    notice.textContent = error.message;
+  } finally {
+    byId('editor').inert = false;
+    busy = false;
+  }
+}
+
+function recordUrl(id) {
+  return endpoint + '/' + collection.value + '/' + encodeURIComponent(id);
+}
+
+byId('editor').onsubmit = event => {
+  event.preventDefault();
+  const record = {};
+  for (const input of fields.querySelectorAll('[name]')) {
+    if (input.dataset.type === 'boolean') record[input.name] = input.checked;
+    else if (input.dataset.type === 'array') record[input.name] = input.value.split('\n').map(v => v.trim()).filter(Boolean);
+    else if (input.value.trim()) record[input.name] = input.value.trim();
+  }
+  mutate(() => request(recordUrl(record.id), jsonOptions('PUT', record)), record.id);
+};
+
+byId('sync').onclick = () => mutate(
+  () => request(recordUrl(selected.record.id) + '/sync', jsonOptions('POST', {})), selected.record.id,
+);
+byId('deregister').onclick = () => {
+  if (confirm('Remove this managed resource from LiteLLM?')) {
+    mutate(() => request(recordUrl(selected.record.id) + '/deregister', jsonOptions('POST', {})), selected.record.id);
+  }
+};
+byId('remove').onclick = () => {
+  if (confirm('Remove this AgentOrc record?')) {
+    mutate(() => request(recordUrl(selected.record.id), {method: 'DELETE'}));
+  }
+};
+collection.onchange = () => { if (!busy) render(); };
+byId('new').onclick = () => { if (!busy) render(); };
+refresh().then(() => render()).catch(error => { notice.textContent = error.message; });
+</script>
+</body>
+</html>

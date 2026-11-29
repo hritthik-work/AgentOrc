@@ -1,0 +1,32 @@
+AgentOrc Phase 1 orchestration refactor
+Summary
+Turn the existing chatbot into a modular orchestration service. A Microsoft Agent Framework master agent classifies each request, selects one eligible subagent from a central registry, and synthesizes a reply from its result. Phase 1 supports two invocation paths: LibreChat agents exposed as models and MCP tools. All live model and tool calls go through LiteLLM. Chainlit remains the chat interface, with SQLite-backed history and Langfuse tracing.
+Structure and execution
+•
+Keep a single FastAPI application and preserve main:app, /chat/, /docs, GET /health, and POST /api/chat. Separate orchestration, registry, gateway clients, persistence, and tracing from the FastAPI and Chainlit entry points. Both entry points call the same orchestration service.
+•
+Keep a YAML agent registry for business capabilities, enabled status, and connection references. Put LibreChat model definitions under root-level librechat/ and one JSON file per MCP server under mcp_servers/, with names such as mcp_server_1.json. Use stable record IDs, validate references before saving, and keep credentials in environment variables. Seed disabled Dataiku and Foundry entries for future integration.
+•
+Run the master agent with a Pydantic routing decision that contains intent, action, agent ID, and a short reason. Supply eligible agent IDs and descriptions plus recent conversation context. Validate the decision against the current registry before dispatch. Ask for clarification when intent is unclear, and report an unavailable agent or invalid decision without dispatching an arbitrary call. Microsoft Agent Framework structured outputs
+•
+Add an application model router that resolves routing, synthesis, and subagent model roles to configured LiteLLM aliases. Support both existing aliases and aliases registered from the admin interface. The LibreChat adapter calls the configured alias through Chat Completions. The MCP adapter discovers and calls the configured tool through LiteLLM using a server-scoped connection and validates arguments against the discovered schema. Each turn invokes at most one subagent. LiteLLM MCP Gateway · LiteLLM Management API
+•
+Normalize subagent output as reference material for a separate master-agent synthesis call. Carry forward only citations present in the subagent output. Keep reply in the REST response and add status, intent, selected agent, protocol, duration, sources, trace ID, execution steps, and live or mock mode. Render the same metadata in Chainlit.
+Admin, accounts, and history
+•
+Add an admin page at /admin to list, create, edit, disable, and remove models, agents, MCP servers, and REST server records. REST records are inactive in Phase 1. Require dependent agents to be disabled and unlinked before a connection is removed. Serialize config changes and publish a validated registry snapshot after saving.
+•
+For live LiteLLM registration, distinguish links to existing resources from resources created by AgentOrc. Use a separate gateway management credential, store returned resource IDs, and show registration or sync failures in the admin. Activate a managed connection only after registration succeeds. Removing an existing reference affects AgentOrc only. Managed resources can be explicitly deregistered through the admin after dependent agents are unlinked.
+•
+Start with one environment-configured local account that can chat and administer the app. Put identity resolution and role checks behind an authentication interface so a later OIDC provider can supply the same user and role data. Enforce admin authorization on the server and require authentication for chat. Keep the app bound to localhost.
+•
+Persist user-owned Chainlit threads and Microsoft Agent Framework conversation history in SQLite. Use framework messages and session serialization for model context, and implement Chainlit’s data layer and resume hook so past chats are visible and resumable after restart. Serialize concurrent turns within a thread. Keep REST requests stateless in Phase 1. Chainlit chat history
+Delivery and acceptance
+•
+Build the local vertical slice first with explicitly labeled mock adapters that use fixtures for both invocation paths. Add live adapters and management registration after the shared execution flow works. A live failure stays visible as a failure. Mock mode never substitutes automatically for a failed live call.
+•
+Include Langfuse with OpenTelemetry in the first implementation. Trace routing, validation, invocation, and synthesis under one trace ID returned to the caller. Propagate trace context to LiteLLM where supported. Disable prompt, response, tool payload, and credential capture by default. Show when export is unconfigured, and verify a trace in Langfuse once credentials are supplied. Langfuse integration for Microsoft Agent Framework
+•
+Add tests for registry loading, disabled agents, invalid routing decisions, protocol failures, citation preservation, admin authorization, and history restoration and isolation. Smoke-test both mock paths through REST and Chainlit. Verify one real external invocation through LiteLLM before marking the SOW’s live acceptance criterion complete.
+•
+Update .env.example and the README with local startup, account and SQLite settings, mock and live modes, gateway registration, and Langfuse setup. Keep the existing Python 3.13 and local LiteLLM setup. Defer live REST invocation, Dataiku and Foundry integration, OIDC, Copilot Studio, and multi-agent workflows.
