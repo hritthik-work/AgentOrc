@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.venv*/
+.idea/
+__pycache__/
+*.py[cod]
+.chainlit/
+.files/
+chainlit.md
+.DS_Store
+*.sqlite3
+*.db
+
+/litellm/local-setup.txt
